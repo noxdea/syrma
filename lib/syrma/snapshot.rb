@@ -4,7 +4,6 @@ module Syrma
   Node = Data.define(:path, :element, :type, :test_id, :key, :text, :color, :font_size,
                      :bounds, :visible_bounds, :background, :border_color, :radius,
                      :handlers, :tooltip, :children, :focused, :events, :window) do
-    def initialize(handlers:, events: handlers, window: nil, **attributes) = super
     def focused? = focused
 
     # The role, label, value, and states that the element reports to assistive technology.
