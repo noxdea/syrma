@@ -16,6 +16,7 @@ class TodoToolTest < Minitest::Test
     ui.find(test_id: "item-0").find(tooltip: "Delete").hover
     ui.advance(0.6)
     assert_tooltip "Delete"
+    ui.mouse_move([0, 0])
     ui.find(test_id: "item-0").find(clickable: true).click
     refute_element(test_id: "item-0")
   end

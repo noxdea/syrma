@@ -63,7 +63,7 @@ Set `CI=true`, keep snapshot goldens under version control, and upload `tmp/syrm
 ## Troubleshooting
 
 - `ElementNotFound`: inspect the visible-text list; virtual-list rows require `scroll_until`.
-- `AmbiguousMatch`: add a `test_id`, nest locators, or select with `nth`.
+- `AmbiguousMatch`: add a `test_id` or `role:`, nest locators, or select with `nth`.
 - `NotActionable`: close a popup, target the element with the handler, or use `force: true` only when testing obstruction itself.
 - `UnstableUI`: a render loop keeps requesting frames; advance virtual time or choose an intentional frame boundary.
 - Missing text in screenshots: do not use `text: :none`; provide a deterministic font containing the glyphs.

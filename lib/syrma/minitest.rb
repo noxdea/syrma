@@ -72,6 +72,13 @@ module Syrma
       ui_eventually(session, session.timeout, -> { "Expected #{locator} to be focused (current: #{UIAssertions.focus(session)})" }) { locator.focused? }
     end
 
+    def assert_value(target, expected, session: ui)
+      locator = locator_for(target, session)
+      ui_eventually(session, session.timeout, -> { "Expected #{locator} value to be #{expected.inspect} (current: #{locator.resolve_all.map(&:value).inspect})" }) do
+        locator.resolve_all.any? { |node| Criteria.value_match?(node.value, expected) }
+      end
+    end
+
     def assert_bg(target, color, session: ui)
       locator = locator_for(target, session)
       ui_eventually(session, session.timeout, -> { "Expected #{locator} background to be #{color.inspect}" }) do

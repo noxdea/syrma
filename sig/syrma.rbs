@@ -65,9 +65,14 @@ module Syrma
     attr_reader tooltip: String?
     attr_reader children: Array[Node]
     attr_reader focused: bool
+    attr_reader events: Array[Symbol]
+    attr_reader window: untyped
     def focused?: () -> bool
     def visible?: () -> bool
     def clickable?: () -> bool
+    def editable?: () -> bool
+    def accessibility: () -> untyped
+    def value: () -> untyped
     def center: () -> untyped
     def descendants: () -> Array[Node]
     def content_text: () -> String
@@ -90,6 +95,7 @@ module Syrma
 
   class Criteria
     def initialize: (Hash[Symbol, untyped] conditions, ?^(Node) -> bool predicate) -> void
+    def self.value_match?: (untyped actual, untyped expected) -> bool
     def match?: (Node node) -> bool
     def to_s: () -> String
   end
@@ -110,6 +116,9 @@ module Syrma
     def exists?: () -> bool
     def visible?: () -> bool
     def text: () -> String
+    def value: () -> untyped
+    def states: () -> Hash[Symbol, untyped]
+    def fill: (String text) -> untyped
     def click: (**untyped) -> untyped
     def double_click: (**untyped) -> untyped
     def hover: () -> untyped
@@ -225,6 +234,7 @@ module Syrma
     def key_down: (String stroke, ?held: bool) -> untyped
     def key_up: (String stroke) -> untyped
     def type: (String text, ?key_events: bool) -> untyped
+    def fill: (untyped target, String text) -> untyped
     def paste: (String text) -> untyped
     def compose: (String text, ?selection: untyped) -> untyped
     def commit: (String text) -> untyped
@@ -295,6 +305,7 @@ module Syrma
     def assert_hidden: (?untyped target, **untyped) -> bool
     def assert_clickable: (?untyped target, **untyped) -> bool
     def assert_focused: (?untyped target, **untyped) -> bool
+    def assert_value: (untyped target, untyped expected, **untyped) -> bool
     def assert_bg: (untyped target, untyped color, **untyped) -> bool
     def assert_pixel: (Integer x, Integer y, untyped color, **untyped) -> bool
     def assert_tooltip: (String | Regexp expected, **untyped) -> bool

@@ -41,6 +41,17 @@ RSpec.describe "Syrma counter matchers", type: :zaniah do
     expect(ui).to match_screenshot("counter")
   end
 
+  it "checks component values" do
+    require "zaniah/ui"
+    field = Zaniah::UI::TextField.new("old", label: "Name")
+    ui = zaniah_session(width: 200, height: 80) { |window| window.draw { field } }
+    name = ui.find(label: "Name")
+    expect(name).to have_value("old")
+    name.fill("new")
+    expect(name).to have_value(/\Anew/)
+    expect(name).not_to have_value("old")
+  end
+
   it "waits for negated conditions and accepts counts and patterns" do
     inc = ui.test_id("inc")
     expect(ui).to have_element(clickable: true, count: 2)

@@ -3,6 +3,9 @@
 ## Unreleased
 
 - Add a `focused:` criterion, `Locator#focused?`, and the `assert_focused` and `be_focused` checks.
+- Find and act on Zaniah components by meaning with the `role:`, `label:`, `value:`, and `states:` criteria, and read `Locator#value` and `Locator#states`.
+- Add `fill` to replace the text of an input, and the `assert_value` and `have_value` checks.
+- Let clicks and other pointer actions reach components such as `UI::Button` and `UI::Checkbox`. Locators reported that they receive no events.
 - Add `Locator#drag_to` and `Locator#scroll`, and accept options in `Locator#right_click`.
 - Let RSpec `have_element` take `count:` and `have_tooltip` take a pattern, make negated matchers wait for the condition to end, and show a diff when a text snapshot differs.
 - Generate drags, double clicks, buttons, modifiers, IME commits, and `nth` for repeated targets from recordings, and open a session in the generated test. Incomplete recorded events raise `ArgumentError`.

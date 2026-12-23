@@ -141,6 +141,21 @@ module Syrma
       end
     end
 
+    # Replaces the text of an input, as selecting everything and pasting does.
+    def fill(target, text)
+      target = normalize_target(target)
+      editor = session.wait_for(-> { "Target did not become editable: #{target}" }) do
+        node = target.is_a?(Locator) ? target.resolve : target
+        [node, *node.descendants].reverse_each.find(&:editable?)
+      rescue ElementNotFound
+        nil
+      end
+      click(editor)
+      window.dispatcher.focused.on_action.call(:select_all)
+      paste(text)
+      raise NotActionable.new(:read_only, "Target is read-only: #{target}") if @handled == false
+    end
+
     def paste(text) = dispatch(I::TextInput.new(text))
     def compose(text, selection: nil) = dispatch(I::Composition.new(text, selection))
     def commit(text) = dispatch(I::TextInput.new(text))
@@ -187,7 +202,7 @@ module Syrma
 
     def dispatch(event)
       session.event_log.add(window.frame_number, window.title, event)
-      window.input(event)
+      @handled = window.input(event)
       session.settle unless @in_gesture && session.event_frames == :gesture
       event
     end

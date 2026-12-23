@@ -132,13 +132,26 @@ end
 | --- | --- |
 | Locate | `find`, `all`, `test_id`, `text`, `button`, nested `find`, `nth`, `first`, `last` |
 | Pointer | `click`, `double_click`, `right_click`, `hover`, `drag`, `scroll` |
-| Keyboard/text | `press`, `type`, `paste`, `compose`, `commit` |
+| Keyboard/text | `press`, `type`, `fill`, `paste`, `compose`, `commit` |
 | Window/input | `resize`, `close`, `drop_files`, `feed_terminal` |
 | Synchronize | `settle`, `wait_for`, `advance` |
 | Inspect | `tree`, `texts`, `at`, `accessibility`, `pixel`, `screenshot`, `terminal_lines`, `menu`, `tooltip` |
 | Assert | Text, element, visibility, focus, panels, decorations, background, pixel, tooltip, menu, tree/terminal/image snapshots |
 
-Locators are lazy: every operation resolves them against the latest rendered frame. Actions wait for visibility and an unobscured matching event handler, then send events through `Window#input`. A locator can act directly: `click`, `double_click`, `right_click`, `hover`, `drag_to`, and `scroll`.
+Locators are lazy: every operation resolves them against the latest rendered frame. Actions wait for visibility and an unobscured matching event handler, then send events through `Window#input`. A locator can act directly: `click`, `double_click`, `right_click`, `hover`, `drag_to`, `scroll`, and `fill`.
+
+Find Zaniah components as a person using them would, by the role, label, value, and states that they report to assistive technology:
+
+```ruby
+ui.find(role: :textbox, label: "Name").fill("Ada")   # replaces the current text
+ui.find(role: :checkbox, label: /terms/).click
+
+assert_value({label: "Name"}, "Ada")
+assert_element role: :checkbox, states: {checked: true}
+assert_element role: :button, label: "Save", states: {disabled: false}
+```
+
+In RSpec, use `expect(ui.find(label: "Name")).to have_value("Ada")` and `have_element(role: :checkbox, states: {checked: true})`. `Locator#value` and `Locator#states` return the current values.
 
 Test keyboard navigation with the `focused:` criterion and `assert_focused` (RSpec: `be_focused`):
 
@@ -149,7 +162,7 @@ assert_focused test_id: "save"
 
 Zaniah keeps focus on the element instance, so a focusable element must outlive a frame to stay focused.
 
-`ui.accessibility(role: :button, label: "Save")` searches Zaniah's semantic tree and returns `[node, path]` pairs. Unlike visual locators, semantic nodes need not correspond to a rendered element or have bounds; use `ui.find` for pointer actions.
+`ui.accessibility(role: :button, label: "Save")` searches Zaniah's semantic tree and returns `[node, path]` pairs. These include parts that are not separate elements, such as menu items and table cells, which `ui.find` cannot locate.
 
 Panel and decoration assertions use rendered `test_id` instrumentation, so application code does not need a Syrma or Canopus runtime dependency:
 

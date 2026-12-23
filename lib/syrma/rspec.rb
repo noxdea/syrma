@@ -95,6 +95,14 @@ module Syrma
       failure_message_when_negated { |locator| "Expected #{locator} not to be clickable" }
     end
 
+    ::RSpec::Matchers.define :have_value do |expected|
+      found = ->(locator) { locator.resolve_all.any? { |node| Criteria.value_match?(node.value, expected) } }
+      match { |locator| RSpec.eventually(locator.driver.session) { found.call(locator) } }
+      match_when_negated { |locator| RSpec.eventually(locator.driver.session) { !found.call(locator) } }
+      failure_message { |locator| "Expected #{locator} value to be #{expected.inspect} (current: #{locator.resolve_all.map(&:value).inspect})" }
+      failure_message_when_negated { |locator| "Expected #{locator} value not to be #{expected.inspect}" }
+    end
+
     ::RSpec::Matchers.define :have_bg do |color|
       found = ->(locator) { locator.resolve_all.any? { |node| Criteria.new(bg: color).match?(node) } }
       match { |locator| RSpec.eventually(locator.driver.session) { found.call(locator) } }

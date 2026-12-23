@@ -6,7 +6,7 @@ class DriverTest < Minitest::Test
   include Syrma::Minitest
 
   def setup
-    keymap = Zaniah::Input::Keymap.new.bind("ctrl-s", :save)
+    keymap = Zaniah::Input::Keymap.default_ui.bind("ctrl-s", :save)
     zaniah_session(width: 320, height: 240, keymap: keymap) { |window| CounterApp.mount(window) }
   end
 

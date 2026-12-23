@@ -3,6 +3,7 @@
 ```ruby
 ui.button("Save").click
 ui.test_id("sidebar").find(has_text: "Open").click
+ui.find(role: :textbox, label: "Name").fill("Ada")
 ui.find(clickable: true).nth(2).click
 ui.press("ctrl-k", "ctrl-s")
 ui.type("Hello")

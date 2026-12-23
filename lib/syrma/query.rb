@@ -2,7 +2,7 @@
 
 module Syrma
   class Criteria
-    KEYS = %i[test_id key text has_text type clickable handler tooltip visible focused bg].freeze
+    KEYS = %i[test_id key text has_text type clickable handler tooltip visible focused bg role label value states].freeze
 
     def initialize(conditions, predicate = nil)
       unknown = conditions.keys - KEYS
@@ -16,6 +16,8 @@ module Syrma
       @conditions.all? { |name, expected| __send__(:"match_#{name}", node, expected) } &&
         (@predicate.nil? || @predicate.call(node))
     end
+
+    def self.value_match?(actual, expected) = expected.is_a?(Regexp) ? expected.match?(actual.to_s) : actual == expected
 
     def to_s = @conditions.map { |key, value| "#{key}: #{value.inspect}" }.join(", ") + (@predicate ? " + block" : "")
 
@@ -33,10 +35,25 @@ module Syrma
     def match_has_text(node, value) = value.is_a?(Regexp) ? value.match?(node.content_text) : node.content_text.include?(value)
     def match_type(node, value) = value.is_a?(Class) ? node.element.is_a?(value) : node.type == value
     def match_clickable(node, value) = node.clickable? == value
-    def match_handler(node, value) = node.handlers.include?(value)
+    def match_handler(node, value) = node.events.include?(value)
     def match_tooltip(node, value) = text_match(node.tooltip, value)
     def match_visible(node, value) = node.visible? == value
     def match_focused(node, value) = node.focused? == value
+    def match_role(node, value) = node.accessibility&.role == value
+
+    # A label names a control. The text that shows it is found with +text+.
+    def match_label(node, value)
+      semantic = node.accessibility
+      semantic && (semantic.role != :text || @conditions[:role] == :text) && text_match(semantic.label, value)
+    end
+
+    def match_value(node, expected) = Criteria.value_match?(node.value, expected)
+
+    def match_states(node, expected)
+      states = node.accessibility&.states or return false
+      expected.all? { |name, value| states.key?(name) && states[name] == value }
+    end
+
     def match_bg(node, value) = !node.background.nil? && Zaniah::Color.parse(node.background).to_a == Zaniah::Color.parse(value).to_a
   end
 
@@ -79,11 +96,14 @@ module Syrma
     def visible? = resolve_all.any?(&:visible?)
     def focused? = resolve_all.any?(&:focused?)
     def text = resolve.content_text
+    def value = resolve.value
+    def states = resolve.accessibility&.states || {}
     def click(**options) = driver.click(self, **options)
     def double_click(**options) = driver.double_click(self, **options)
     def hover = driver.hover(self)
     def right_click(**options) = driver.right_click(self, **options)
     def drag_to(target, **options) = driver.drag(self, target, **options)
+    def fill(text) = driver.fill(self, text)
     def scroll(**options) = driver.scroll(self, **options)
     def to_s = "#{scope ? "#{scope} >> " : ''}find(#{criteria})#{index.nil? ? '' : "[#{index}]"}"
   end
