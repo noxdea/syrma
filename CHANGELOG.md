@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Find a nested element once when several outer matches contain it.
+
 ## 0.4.0 - 2026-09-24
 
 - Support Zaniah 0.7 inspection snapshots and semantic accessibility queries.

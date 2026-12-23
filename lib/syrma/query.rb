@@ -55,7 +55,8 @@ module Syrma
     def last = nth(-1)
 
     def candidates(tree = driver.tree)
-      pool = scope ? scope.resolve_all(tree).flat_map(&:descendants) : tree.nodes
+      # Nested scope matches share descendants.
+      pool = scope ? scope.resolve_all(tree).flat_map(&:descendants).uniq(&:path) : tree.nodes
       pool.select { |node| criteria.match?(node) }
     end
 

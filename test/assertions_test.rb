@@ -26,6 +26,15 @@ class AssertionsTest < Minitest::Test
     assert_raises(Minitest::Assertion) { assert_menu_items ["missing"] }
   end
 
+  def test_nested_scopes_do_not_repeat_shared_descendants
+    session = zaniah_session(width: 100, height: 60, text: :none, timeout: 0.01) do |window|
+      window.draw { Zaniah::Div.new.child(Zaniah::Div.new.child(Zaniah::Div.new.w(20).h(20).test_id("c").on_click {})) }
+    end
+    nested = session.find(type: :div).find(test_id: "c")
+    assert_equal 1, nested.count
+    nested.click
+  end
+
   def test_panel_and_decoration_assertions_use_rendered_instrumentation
     session = zaniah_session(width: 320, height: 240, text: :none, timeout: 0.01) do |window|
       InstrumentedUIApp.mount(window)
