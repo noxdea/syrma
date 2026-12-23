@@ -132,8 +132,13 @@ module Syrma
 
     def screenshot_pixels(target = driver)
       settle
-      clear = target.window.testing_clear || Zaniah::Platform::Headless::Window::DEFAULT_CLEAR
-      target.window.device.render(target.window.scene, clear: clear)
+      window = target.window
+      clear = window.testing_clear || Zaniah::Platform::Headless::Window::DEFAULT_CLEAR
+      state = [window.frame_number, window.content_size, clear]
+      @screenshots ||= {}.compare_by_identity
+      # The device reuses its buffer, so keep a copy of each rendered frame.
+      @screenshots[window] = [state, window.device.render(window.scene, clear: clear).dup] unless @screenshots[window]&.first == state
+      @screenshots[window].last.dup
     end
 
     def tui?(target = driver) = @outputs.key?(target.window)

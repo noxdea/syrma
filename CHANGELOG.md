@@ -2,7 +2,10 @@
 
 ## Unreleased
 
+- Return an independent buffer from `screenshot`, so an earlier capture no longer changes with the next frame.
+- Compare screenshots faster, render an unchanged frame once, and skip decoding when the PNG is identical.
 - Find a nested element once when several outer matches contain it.
+- Report empty screenshot regions with a clear error.
 
 ## 0.4.0 - 2026-09-24
 

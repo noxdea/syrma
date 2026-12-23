@@ -2,6 +2,7 @@
 
 require_relative "test_helper"
 require "tmpdir"
+require "minitest/mock"
 
 class ScreenshotTest < Minitest::Test
   include Syrma::Minitest
@@ -60,6 +61,27 @@ class ScreenshotTest < Minitest::Test
     assert_screenshot "masked", mask: [ui.test_id("label")]
   end
 
+  def test_screenshots_are_independent_and_static_frames_are_rendered_once
+    before = ui.screenshot
+    ui.test_id("inc").click
+    after = ui.screenshot
+    refute_equal before, after
+
+    after.clear
+    ui.window.device.stub(:render, ->(*) { flunk "rendered an unchanged frame again" }) do
+      assert_equal 200 * 240 * 4, ui.screenshot.bytesize
+    end
+    ui.resize(100, 50)
+    assert_equal 100 * 50 * 4, ui.screenshot.bytesize
+  end
+
+  def test_region_outside_the_window_and_invalid_threshold_are_reported
+    error = assert_raises(ArgumentError) { assert_screenshot "outside", region: Zaniah::Bounds.new(900, 900, 5, 5) }
+    assert_match(/region/, error.message)
+    capture_io { assert_screenshot "counter" }
+    assert_raises(ArgumentError) { assert_screenshot "counter", threshold: -1 }
+  end
+
   def test_missing_golden_fails_on_ci_and_names_are_safe
     ENV["CI"] = "true"
     error = assert_raises(Minitest::Assertion) { assert_screenshot "missing" }
@@ -100,6 +122,22 @@ class VisualImageTest < Minitest::Test
     assert_equal [3, 2, 24], [width, height, cropped.bytesize]
     Syrma::Visual::Image.mask!(pixels, 4, 3, Zaniah::Bounds.new(1, 1, 2, 1))
     assert_equal [255, 0, 255, 255], pixels.byteslice((1 * 4 + 1) * 4, 4).bytes
+  end
+end
+
+class ComparatorTest < Minitest::Test
+  def test_counts_and_marks_only_pixels_over_the_threshold
+    expected = [10, 20, 30, 255].pack("C4") * 12
+    actual = expected.dup
+    actual.setbyte(4 * 5, 12)
+    actual.setbyte(4 * 6 + 2, 33)
+    actual.setbyte(4 * 11 + 3, 0)
+    result = Syrma::Comparator.new(threshold: 2).compare(4, 3, expected, actual)
+
+    assert_equal 2, result.diff_pixels
+    marked = result.diff_image.unpack("N*").each_index.select { |index| result.diff_image.unpack("N*")[index] == 0xff0000ff }
+    assert_equal [6, 11], marked
+    assert_equal 0, Syrma::Comparator.new.compare(4, 3, expected, expected).diff_pixels
   end
 end
 

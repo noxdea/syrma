@@ -85,6 +85,7 @@ module Syrma
     def check_screenshot(session, store:, path:, threshold: 2, max_diff_pixels: 0,
                          max_diff_ratio: nil, region: nil, mask: [], artifacts: nil)
       validate_limits!(max_diff_pixels, max_diff_ratio)
+      comparator = Comparator.new(threshold: threshold)
       width = session.window.content_size.width.to_i
       height = session.window.content_size.height.to_i
       actual = session.screenshot_pixels.dup
@@ -101,9 +102,12 @@ module Syrma
         return :created
       end
 
-      expected_width, expected_height, expected = Zaniah::PNG.decode(File.binread(path))
+      golden = File.binread(path)
+      return :matched if golden == png
+
+      expected_width, expected_height, expected = Zaniah::PNG.decode(golden)
       result = if [expected_width, expected_height] == [width, height]
-                 Comparator.new(threshold: threshold).compare(width, height, expected, actual)
+                 comparator.compare(width, height, expected, actual)
                end
       valid = result && result.diff_pixels <= max_diff_pixels &&
               (max_diff_ratio.nil? || result.ratio <= max_diff_ratio)

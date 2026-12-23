@@ -2,6 +2,8 @@
 
 module Syrma
   class Comparator
+    MAX_CACHED_COLORS = 65_536
+
     Result = Data.define(:width, :height, :diff_pixels, :diff_image) do
       def ratio = diff_pixels.fdiv(width * height)
     end
@@ -18,22 +20,35 @@ module Syrma
         raise ArgumentError, "Image dimensions do not match"
       end
 
-      diff = String.new(capacity: expected_size, encoding: Encoding::BINARY)
       count = 0
-      expected_bytes = expected.unpack("C*")
-      actual_bytes = actual.unpack("C*")
-      (width * height).times do |index|
-        offset = index * 4
-        different = 4.times.any? { |channel| (expected_bytes[offset + channel] - actual_bytes[offset + channel]).abs > @threshold }
-        if different
-          count += 1
-          diff << [255, 0, 0, 255].pack("C4")
-        else
-          gray = ((expected_bytes[offset] * 30 + expected_bytes[offset + 1] * 59 + expected_bytes[offset + 2] * 11) / 300 + 170).clamp(0, 255)
-          diff << [gray, gray, gray, 255].pack("C4")
+      background = Hash.new do |cache, pixel|
+        gray = (((pixel >> 24) * 30 + ((pixel >> 16) & 255) * 59 + ((pixel >> 8) & 255) * 11) / 300 + 170).clamp(0, 255)
+        cache[pixel] = gray * 0x01010100 | 255
+      end
+      diff = String.new(capacity: expected_size, encoding: Encoding::BINARY)
+      row_bytes = width * 4
+      height.times do |y|
+        background.clear if background.size > MAX_CACHED_COLORS
+        before = expected.unpack("N#{width}", offset: y * row_bytes)
+        image = before.map { |pixel| background[pixel] }
+        if expected.byteslice(y * row_bytes, row_bytes) != actual.byteslice(y * row_bytes, row_bytes)
+          after = actual.unpack("N#{width}", offset: y * row_bytes)
+          width.times do |x|
+            next if before[x] == after[x] || !different?(before[x], after[x])
+
+            count += 1
+            image[x] = 0xff0000ff
+          end
         end
+        diff << image.pack("N*")
       end
       Result.new(width: width, height: height, diff_pixels: count, diff_image: diff)
+    end
+
+    private
+
+    def different?(left, right)
+      [24, 16, 8, 0].any? { |shift| (((left >> shift) & 255) - ((right >> shift) & 255)).abs > @threshold }
     end
   end
 end
