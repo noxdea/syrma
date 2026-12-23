@@ -27,7 +27,12 @@ module Syrma
       node = @driver.at(event.position, event: :mouse_down, button: event.button)
       return unless node
 
-      {"test_id" => node.test_id, "text" => node.content_text}.compact
+      # Codegen finds text targets with button, which only matches clickable elements.
+      text = node.content_text if node.clickable?
+      locator = node.test_id ? @driver.test_id(node.test_id) : @driver.button(text)
+      matches = locator.resolve_all
+      index = matches.index { |match| match.equal?(node) } if matches.length > 1
+      {"test_id" => node.test_id, "text" => text, "index" => index}.compact
     rescue Error
       nil
     end

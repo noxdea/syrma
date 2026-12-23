@@ -31,7 +31,7 @@ module Syrma
       klass = TYPES.fetch(data["type"]) { raise ArgumentError, "Unknown event type: #{data['type'].inspect}" }
       fields = data.fetch("fields")
       values = klass.members.map do |member|
-        value = decode(fields.fetch(member.to_s))
+        value = decode(fields.fetch(member.to_s) { raise ArgumentError, "Missing field: #{member}" })
         SYMBOLS.include?(member) && value ? value.to_s.to_sym : value
       end
       klass.new(*values)

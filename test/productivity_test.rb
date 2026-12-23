@@ -52,6 +52,67 @@ class RecorderAndCodegenTest < Minitest::Test
   end
 end
 
+class CodegenReplayTest < Minitest::Test
+  Z = Zaniah
+
+  def mount(window, log)
+    window.on_input do |event|
+      case event
+      when Z::Input::Composition then log << [:compose, event.text]
+      when Z::Input::TextInput then log << [:text, event.text]
+      end
+    end
+    window.draw do
+      Z::Div.new.flex_col
+        .child(Z::Div.new.w(60).h(20).test_id("open").on_mouse_down { |event, _| log << [:open, event.button, event.modifiers, event.click_count] })
+        .child(Z::Div.new.w(20).h(20).test_id("knob").on_drag { |event, _| log << [:drag, event.position.x, event.position.y] })
+        .child(Z::Div.new.w(60).h(20).on_click { log << :first }.child(Z::Text.new("Delete")))
+        .child(Z::Div.new.w(60).h(20).on_click { log << :second }.child(Z::Text.new("Delete")))
+        .child(Z::Div.new.w(60).h(20).on_drag { |event, _| log << [:label, event.position.x] }.child(Z::Text.new("Handle")))
+    end
+  end
+
+  def session(log) = Syrma::Session.new(width: 200, height: 160, text: :none) { |window| mount(window, log) }
+
+  def test_generated_operations_replay_the_recorded_session
+    recorded = []
+    source = session(recorded)
+    output = StringIO.new
+    recorder = Syrma::Recorder.new(source.driver, output)
+    source.test_id("open").click
+    source.test_id("open").double_click
+    source.test_id("open").click(button: :middle, modifiers: ["ctrl"])
+    source.test_id("open").right_click(modifiers: ["shift"])
+    source.test_id("knob").drag_to([100, 60])
+    source.button("Delete").nth(1).click
+    source.drag([10, 90], [60, 90])
+    source.compose("にほ")
+    source.commit("日本")
+    source.type("Ab \#{1} #2")
+    recorder.close
+
+    replayed = []
+    target = session(replayed)
+    body = Syrma::Codegen.generate(output.string.lines)[/def test_recorded_flow\n(.*?)\n  end/m, 1]
+    target.instance_exec { ui = self; binding.local_variable_set(:ui, ui); eval(body, binding) } # rubocop:disable Security/Eval
+
+    assert_equal recorded, replayed
+    assert_includes recorded, :second
+    assert_equal 1, body.scan("double_click").length
+  ensure
+    source&.close
+    target&.close
+  end
+
+  def test_generated_tests_open_a_session_and_reject_broken_recordings
+    assert_includes Syrma::Codegen.generate([]), "zaniah_session"
+    assert_includes Syrma::Codegen.generate([], framework: :rspec), "zaniah_session"
+    error = assert_raises(ArgumentError) { Syrma::Codegen.generate(['{"type":"MouseDown","fields":{}}']) }
+    assert_match(/position/, error.message)
+    assert_raises(ArgumentError) { Syrma::EventCodec.load('{"type":"MouseDown","fields":{}}') }
+  end
+end
+
 class ScriptLauncherTest < Minitest::Test
   def test_launches_an_unmodified_run_script_and_finishes_cleanup
     $syrma_legacy_after_run = false
