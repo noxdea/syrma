@@ -23,6 +23,13 @@ class InteractionTest < Minitest::Test
     assert ui.test_id("row-0").visible?
   end
 
+  def test_locator_actions
+    ui.test_id("knob").drag_to([390, 190], steps: 4)
+    assert_ui_text "x=390"
+    ui.test_id("list").scroll(dy: 1000)
+    refute ui.test_id("row-0").visible?
+  end
+
   def test_ime_paste_and_file_drop
     ui.compose("hel")
     assert_ui_text "ime=hel|"

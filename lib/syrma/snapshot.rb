@@ -3,7 +3,8 @@
 module Syrma
   Node = Data.define(:path, :element, :type, :test_id, :key, :text, :color, :font_size,
                      :bounds, :visible_bounds, :background, :border_color, :radius,
-                     :handlers, :tooltip, :children) do
+                     :handlers, :tooltip, :children, :focused) do
+    def focused? = focused
     def visible? = visible_bounds.width.positive? && visible_bounds.height.positive?
     def clickable? = handlers.include?(:click) || handlers.include?(:mouse_down)
     def center = Zaniah::Point.new(visible_bounds.x + visible_bounds.width / 2.0,
@@ -75,7 +76,7 @@ module Syrma
         font_size: text_attr(element, :font_size), bounds: bounds, visible_bounds: visible,
         background: style[:background], border_color: style[:border_color],
         radius: style[:corner_radii], handlers: entry.handlers,
-        tooltip: entry.tooltip, children: children.freeze
+        tooltip: entry.tooltip, children: children.freeze, focused: entry.focused
       )
       nodes[index] = node
       by_element[element] = node

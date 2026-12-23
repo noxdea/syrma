@@ -32,6 +32,8 @@ module Syrma
       end.join(", ")
     end
 
+    def focus(session) = session.tree.nodes.find(&:focused?)&.inspect || "none"
+
     def nodes(session, test_id) = session.tree.nodes.select { |node| node.test_id == test_id }
 
     def text_match?(actual, expected)

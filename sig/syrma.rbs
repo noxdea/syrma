@@ -64,6 +64,8 @@ module Syrma
     attr_reader handlers: Array[Symbol]
     attr_reader tooltip: String?
     attr_reader children: Array[Node]
+    attr_reader focused: bool
+    def focused?: () -> bool
     def visible?: () -> bool
     def clickable?: () -> bool
     def center: () -> untyped
@@ -111,7 +113,10 @@ module Syrma
     def click: (**untyped) -> untyped
     def double_click: (**untyped) -> untyped
     def hover: () -> untyped
-    def right_click: () -> untyped
+    def focused?: () -> bool
+    def right_click: (**untyped) -> untyped
+    def drag_to: (untyped target, **untyped) -> untyped
+    def scroll: (**untyped) -> untyped
   end
 
   class Event
@@ -289,6 +294,7 @@ module Syrma
     def assert_visible: (?untyped target, **untyped) -> bool
     def assert_hidden: (?untyped target, **untyped) -> bool
     def assert_clickable: (?untyped target, **untyped) -> bool
+    def assert_focused: (?untyped target, **untyped) -> bool
     def assert_bg: (untyped target, untyped color, **untyped) -> bool
     def assert_pixel: (Integer x, Integer y, untyped color, **untyped) -> bool
     def assert_tooltip: (String | Regexp expected, **untyped) -> bool

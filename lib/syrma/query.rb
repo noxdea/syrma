@@ -2,7 +2,7 @@
 
 module Syrma
   class Criteria
-    KEYS = %i[test_id key text has_text type clickable handler tooltip visible bg].freeze
+    KEYS = %i[test_id key text has_text type clickable handler tooltip visible focused bg].freeze
 
     def initialize(conditions, predicate = nil)
       unknown = conditions.keys - KEYS
@@ -36,6 +36,7 @@ module Syrma
     def match_handler(node, value) = node.handlers.include?(value)
     def match_tooltip(node, value) = text_match(node.tooltip, value)
     def match_visible(node, value) = node.visible? == value
+    def match_focused(node, value) = node.focused? == value
     def match_bg(node, value) = !node.background.nil? && Zaniah::Color.parse(node.background).to_a == Zaniah::Color.parse(value).to_a
   end
 
@@ -76,11 +77,14 @@ module Syrma
     def count = resolve_all.length
     def exists? = count.positive?
     def visible? = resolve_all.any?(&:visible?)
+    def focused? = resolve_all.any?(&:focused?)
     def text = resolve.content_text
     def click(**options) = driver.click(self, **options)
     def double_click(**options) = driver.double_click(self, **options)
     def hover = driver.hover(self)
-    def right_click = driver.right_click(self)
+    def right_click(**options) = driver.right_click(self, **options)
+    def drag_to(target, **options) = driver.drag(self, target, **options)
+    def scroll(**options) = driver.scroll(self, **options)
     def to_s = "#{scope ? "#{scope} >> " : ''}find(#{criteria})#{index.nil? ? '' : "[#{index}]"}"
   end
 end

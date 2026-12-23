@@ -41,6 +41,33 @@ RSpec.describe "Syrma counter matchers", type: :zaniah do
     expect(ui).to match_screenshot("counter")
   end
 
+  it "waits for negated conditions and accepts counts and patterns" do
+    inc = ui.test_id("inc")
+    expect(ui).to have_element(clickable: true, count: 2)
+    expect(ui).not_to have_element(clickable: true, count: 3)
+    inc.hover
+    ui.advance(0.6)
+    expect(ui).to have_tooltip(/Incr/)
+    ui.mouse_move([300, 230])
+    expect(ui).not_to have_tooltip("Increment")
+    expect(inc).not_to be_focused
+    expect(inc).not_to have_bg("#fff")
+    expect(ui.test_id("missing")).not_to be_visible
+
+    checks = 0
+    allow_hidden = Object.new
+    allow_hidden.define_singleton_method(:driver) { inc.driver }
+    allow_hidden.define_singleton_method(:visible?) { (checks += 1) < 3 }
+    expect(allow_hidden).not_to be_visible
+  end
+
+  it "shows the difference between text snapshots" do
+    expect(ui).to match_tree_snapshot("diff")
+    ui.test_id("inc").click
+    expect { expect(ui).to match_tree_snapshot("diff") }
+      .to raise_error(RSpec::Expectations::ExpectationNotMetError, /-.*Count: 0.*\+.*Count: 1/m)
+  end
+
   it "reports why an obscured element is not clickable" do
     second = zaniah_session(width: 320, height: 240, timeout: 0.03) { |window| CounterApp.mount(window, overlay: true) }
     expect { expect(second.test_id("inc")).to be_clickable }

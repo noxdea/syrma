@@ -26,6 +26,21 @@ class AssertionsTest < Minitest::Test
     assert_raises(Minitest::Assertion) { assert_menu_items ["missing"] }
   end
 
+  def test_focus_is_selectable_and_asserted
+    # Zaniah keeps focus on the element instance, so these outlive a frame.
+    root = Zaniah::Div.new.flex_col
+      .child(Zaniah::Div.new.w(20).h(20).test_id("a").focusable)
+      .child(Zaniah::Div.new.w(20).h(20).test_id("b").focusable)
+    session = zaniah_session(width: 100, height: 60, text: :none, timeout: 0.01) { |window| window.draw { root } }
+    refute session.find(focused: true).exists?
+    session.press("tab")
+    assert_focused(test_id: "a", session: session)
+    session.press("tab")
+    assert_equal "b", session.find(focused: true).resolve.test_id
+    error = assert_raises(Minitest::Assertion) { assert_focused session.test_id("a"), session: session }
+    assert_match(/current: #<div @b/, error.message)
+  end
+
   def test_nested_scopes_do_not_repeat_shared_descendants
     session = zaniah_session(width: 100, height: 60, text: :none, timeout: 0.01) do |window|
       window.draw { Zaniah::Div.new.child(Zaniah::Div.new.child(Zaniah::Div.new.w(20).h(20).test_id("c").on_click {})) }

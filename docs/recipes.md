@@ -10,7 +10,8 @@ ui.compose("hel"); ui.commit("hello")
 ui.test_id("delete").hover; ui.advance(0.6); assert_tooltip "Delete"
 ui.test_id("file").right_click; ui.menu.select("Rename")
 ui.scroll_until(ui.test_id("list"), found: {test_id: "row-120"})
-ui.drag(ui.test_id("handle"), [300, 40])
+ui.drag(ui.test_id("handle"), [300, 40]) # or ui.test_id("handle").drag_to([300, 40])
+ui.press("tab"); assert_focused test_id: "save"
 ui.drop_files(["fixtures/a.csv"], at: ui.test_id("drop-zone"))
 ```
 

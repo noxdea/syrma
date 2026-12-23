@@ -38,7 +38,8 @@ module Syrma
           store.write(path, actual)
           return true
         end
-        File.read(path, encoding: "UTF-8") == actual
+        golden = File.read(path, encoding: "UTF-8")
+        golden == actual || raise(SnapshotMismatch, "Snapshot mismatch: #{path}#{::RSpec::Expectations.differ.diff(actual, golden)}")
       end
     end
 
@@ -53,53 +54,79 @@ module Syrma
       failure_message_when_negated { "Expected text #{expected.inspect} to disappear" }
     end
 
-    ::RSpec::Matchers.define :have_element do |**criteria|
-      match { |session| RSpec.eventually(session) { session.find(**criteria).exists? } }
-      match_when_negated { |session| RSpec.eventually(session) { !session.find(**criteria).exists? } }
-      failure_message { "Element not found: find(#{Criteria.new(criteria)})" }
+    ::RSpec::Matchers.define :have_element do |count: nil, **criteria|
+      found = ->(session) { count ? session.find(**criteria).count == count : session.find(**criteria).exists? }
+      match { |session| RSpec.eventually(session) { found.call(session) } }
+      match_when_negated { |session| RSpec.eventually(session) { !found.call(session) } }
+      failure_message do |session|
+        locator = "find(#{Criteria.new(criteria)})"
+        count ? "Expected #{count} matches for #{locator} (current: #{session.find(**criteria).count})" : "Element not found: #{locator}"
+      end
+      failure_message_when_negated do
+        "Expected #{count ? "other than #{count} matches for " : ''}find(#{Criteria.new(criteria)})#{' to disappear' unless count}"
+      end
     end
 
     ::RSpec::Matchers.define :be_visible do
       match { |locator| RSpec.eventually(locator.driver.session) { locator.visible? } }
+      match_when_negated { |locator| RSpec.eventually(locator.driver.session) { !locator.visible? } }
       failure_message { |locator| "#{locator} is not visible" }
+      failure_message_when_negated { |locator| "Expected #{locator} to be hidden" }
+    end
+
+    ::RSpec::Matchers.define :be_focused do
+      match { |locator| RSpec.eventually(locator.driver.session) { locator.focused? } }
+      match_when_negated { |locator| RSpec.eventually(locator.driver.session) { !locator.focused? } }
+      failure_message { |locator| "Expected #{locator} to be focused (current: #{UIAssertions.focus(locator.driver)})" }
+      failure_message_when_negated { |locator| "Expected #{locator} not to be focused" }
     end
 
     ::RSpec::Matchers.define :be_clickable do
-      match do |locator|
-        RSpec.eventually(locator.driver.session) do
-          node = locator.resolve
-          locator.driver.__send__(:check_actionable, locator.driver.tree, node, :mouse_down, :left)
-        rescue ElementNotFound, NotActionable => error
-          @reason = error.message
-          false
-        end
+      define_method(:clickable?) do |locator|
+        node = locator.resolve
+        locator.driver.__send__(:check_actionable, locator.driver.tree, node, :mouse_down, :left)
+      rescue ElementNotFound, NotActionable => error
+        @reason = error.message
+        false
       end
+      match { |locator| RSpec.eventually(locator.driver.session) { clickable?(locator) } }
+      match_when_negated { |locator| RSpec.eventually(locator.driver.session) { !clickable?(locator) } }
       failure_message { |locator| "#{locator} is not clickable: #{@reason}" }
+      failure_message_when_negated { |locator| "Expected #{locator} not to be clickable" }
     end
 
     ::RSpec::Matchers.define :have_bg do |color|
-      match { |locator| RSpec.eventually(locator.driver.session) { locator.resolve_all.any? { |node| Criteria.new(bg: color).match?(node) } } }
+      found = ->(locator) { locator.resolve_all.any? { |node| Criteria.new(bg: color).match?(node) } }
+      match { |locator| RSpec.eventually(locator.driver.session) { found.call(locator) } }
+      match_when_negated { |locator| RSpec.eventually(locator.driver.session) { !found.call(locator) } }
       failure_message { |locator| "Expected #{locator} background to be #{color.inspect}" }
+      failure_message_when_negated { |locator| "Expected #{locator} background not to be #{color.inspect}" }
     end
 
     ::RSpec::Matchers.define :have_pixel do |x, y, color, threshold: 2|
-      match do |session|
+      found = lambda do |session|
         expected = Zaniah::Color.parse(color).to_a.map { |channel| (channel * 255).round }
-        RSpec.eventually(session) do
-          session.pixel(x, y).zip(expected).all? { |left, right| (left - right).abs <= threshold }
-        end
+        session.pixel(x, y).zip(expected).all? { |left, right| (left - right).abs <= threshold }
       end
-      failure_message { "Expected pixel (#{x}, #{y}) to be #{color.inspect}" }
+      match { |session| RSpec.eventually(session) { found.call(session) } }
+      match_when_negated { |session| RSpec.eventually(session) { !found.call(session) } }
+      failure_message { |session| "Expected pixel (#{x}, #{y}) to be #{color.inspect} (current: #{session.pixel(x, y).inspect})" }
+      failure_message_when_negated { "Expected pixel (#{x}, #{y}) not to be #{color.inspect}" }
     end
 
     ::RSpec::Matchers.define :have_tooltip do |text|
-      match { |session| RSpec.eventually(session) { session.tooltip == text } }
+      found = ->(session) { text.is_a?(Regexp) ? text.match?(session.tooltip.to_s) : session.tooltip == text }
+      match { |session| RSpec.eventually(session) { found.call(session) } }
+      match_when_negated { |session| RSpec.eventually(session) { !found.call(session) } }
       failure_message { |session| "Expected tooltip #{text.inspect} (current: #{session.tooltip.inspect})" }
+      failure_message_when_negated { "Expected tooltip #{text.inspect} to disappear" }
     end
 
     ::RSpec::Matchers.define :have_menu_items do |labels|
       match { |session| RSpec.eventually(session) { session.menu.items == labels } }
+      match_when_negated { |session| RSpec.eventually(session) { session.menu.items != labels } }
       failure_message { |session| "Expected menu items #{labels.inspect} (current: #{session.menu.items.inspect})" }
+      failure_message_when_negated { "Expected menu items other than #{labels.inspect}" }
     end
 
     {
@@ -148,21 +175,21 @@ module Syrma
       match do |session|
         node = root ? (root.is_a?(Locator) ? root.resolve : root) : session.tree.root
         RSpec.text_snapshot(name, "tree.txt", TreeFormat.dump(node, attributes: attributes))
-      rescue SnapshotMissing => error
+      rescue SnapshotMismatch, SnapshotMissing => error
         @reason = error.message
         false
       end
-      failure_message { @reason || "Tree snapshot mismatch" }
+      failure_message { @reason }
     end
 
     ::RSpec::Matchers.define :match_terminal_snapshot do |name, colors: false|
       match do |session|
         RSpec.text_snapshot(name, "term.txt", session.terminal_lines(colors: colors).join("\n") + "\n")
-      rescue SnapshotMissing => error
+      rescue SnapshotMismatch, SnapshotMissing => error
         @reason = error.message
         false
       end
-      failure_message { @reason || "Terminal snapshot mismatch" }
+      failure_message { @reason }
     end
   end
 end

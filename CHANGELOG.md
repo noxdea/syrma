@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add a `focused:` criterion, `Locator#focused?`, and the `assert_focused` and `be_focused` checks.
+- Add `Locator#drag_to` and `Locator#scroll`, and accept options in `Locator#right_click`.
+- Let RSpec `have_element` take `count:` and `have_tooltip` take a pattern, make negated matchers wait for the condition to end, and show a diff when a text snapshot differs.
 - Return an independent buffer from `screenshot`, so an earlier capture no longer changes with the next frame.
 - Compare screenshots faster, render an unchanged frame once, and skip decoding when the PNG is identical.
 - Find a nested element once when several outer matches contain it.

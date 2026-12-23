@@ -66,6 +66,12 @@ module Syrma
       end
     end
 
+    def assert_focused(target = nil, session: ui, **criteria)
+      target = criteria unless criteria.empty?
+      locator = locator_for(target, session)
+      ui_eventually(session, session.timeout, -> { "Expected #{locator} to be focused (current: #{UIAssertions.focus(session)})" }) { locator.focused? }
+    end
+
     def assert_bg(target, color, session: ui)
       locator = locator_for(target, session)
       ui_eventually(session, session.timeout, -> { "Expected #{locator} background to be #{color.inspect}" }) do

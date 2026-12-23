@@ -136,9 +136,18 @@ end
 | Window/input | `resize`, `close`, `drop_files`, `feed_terminal` |
 | Synchronize | `settle`, `wait_for`, `advance` |
 | Inspect | `tree`, `texts`, `at`, `accessibility`, `pixel`, `screenshot`, `terminal_lines`, `menu`, `tooltip` |
-| Assert | Text, element, visibility, panels, decorations, background, pixel, tooltip, menu, tree/terminal/image snapshots |
+| Assert | Text, element, visibility, focus, panels, decorations, background, pixel, tooltip, menu, tree/terminal/image snapshots |
 
-Locators are lazy: every operation resolves them against the latest rendered frame. Actions wait for visibility and an unobscured matching event handler, then send events through `Window#input`.
+Locators are lazy: every operation resolves them against the latest rendered frame. Actions wait for visibility and an unobscured matching event handler, then send events through `Window#input`. A locator can act directly: `click`, `double_click`, `right_click`, `hover`, `drag_to`, and `scroll`.
+
+Test keyboard navigation with the `focused:` criterion and `assert_focused` (RSpec: `be_focused`):
+
+```ruby
+ui.press("tab")
+assert_focused test_id: "save"
+```
+
+Zaniah keeps focus on the element instance, so a focusable element must outlive a frame to stay focused.
 
 `ui.accessibility(role: :button, label: "Save")` searches Zaniah's semantic tree and returns `[node, path]` pairs. Unlike visual locators, semantic nodes need not correspond to a rendered element or have bounds; use `ui.find` for pointer actions.
 
