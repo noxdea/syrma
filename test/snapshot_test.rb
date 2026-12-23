@@ -142,6 +142,15 @@ class ComparatorTest < Minitest::Test
 end
 
 class DiagnosticsTest < Minitest::Test
+  def test_directories_keep_non_latin_names_apart_and_fit_the_file_system
+    japanese = %w[保存できる 削除できる].map { |name| Syrma::Diagnostics.dir_for("画面", name) }
+    assert_equal 2, japanese.uniq.length
+    long = ["a", "b"].map { |suffix| File.basename(Syrma::Diagnostics.dir_for("X", "保存" * 200 + suffix)) }
+    assert_equal 2, long.uniq.length
+    assert long.all? { |name| name.bytesize <= 150 && name.valid_encoding? }
+    assert_equal "test_a_b", File.basename(Syrma::Diagnostics.dir_for("X", "test a/b"))
+  end
+
   def test_failed_test_writes_artifacts
     Dir.mktmpdir("syrma-diagnostics") do |dir|
       script = File.join(dir, "failing_test.rb")

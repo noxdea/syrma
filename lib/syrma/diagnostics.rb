@@ -1,9 +1,12 @@
 # frozen_string_literal: true
 
+require "digest"
 require "fileutils"
 
 module Syrma
   module Diagnostics
+    MAX_NAME_BYTES = 150
+
     module_function
 
     def dir_for(test_class, test_name)
@@ -28,7 +31,13 @@ module Syrma
       nil
     end
 
-    def sanitize(value) = value.to_s.gsub(/[^A-Za-z0-9_-]/, "_")
+    # Keeps non-Latin test names apart and long ones within file system limits.
+    def sanitize(value)
+      name = value.to_s.gsub(/[^\p{Alnum}_-]/, "_")
+      return name if name.bytesize <= MAX_NAME_BYTES
+
+      "#{name.byteslice(0, MAX_NAME_BYTES - 9).scrub("")}-#{Digest::SHA256.hexdigest(name)[0, 8]}"
+    end
 
     def hits(tree)
       tree.hits.each_with_index.map do |(bounds, node), index|
