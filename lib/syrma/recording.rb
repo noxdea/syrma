@@ -25,6 +25,14 @@ module Syrma
       ":" => %w[00000 00110 00110 00000 00110 00110 00000], "/" => %w[00001 00010 00010 00100 01000 01000 10000]
     }.freeze
 
+    CURSOR = %w[
+      X........... XX.......... XoX......... XooX........ XoooX....... XooooX...... XoooooX..... XooooooX....
+      XoooooooX... XooooooooX.. XoooooXXXXX. XooXooX..... XoX.XooX.... XX..XooX.... X....XooX... .....XooX... ......XX....
+    ].freeze
+    CURSOR_COLORS = {"X" => [0, 0, 0, 255], "o" => [255, 255, 255, 255]}.freeze
+    # Absorbs float error when a pause ends exactly on a frame boundary.
+    TICK_TOLERANCE = 1e-9
+
     Cast = Data.define(:width, :height, :events)
     Result = Data.define(:animation, :cast, :frames, :duration_ms) do
       def write_apng(path, **options)
@@ -60,8 +68,8 @@ module Syrma
       @fps = Float(fps)
       @scale = Float(scale)
       @max_frames = Integer(max_frames)
-      raise ArgumentError, "fps must be positive" unless @fps.positive?
-      raise ArgumentError, "scale must be positive" unless @scale.positive?
+      raise ArgumentError, "fps must be positive" unless @fps.positive? && @fps.finite?
+      raise ArgumentError, "scale must be positive" unless @scale.positive? && @scale.finite?
       raise ArgumentError, "max_frames must be positive" unless @max_frames.positive?
 
       @random = Random.new(seed.nil? ? 0 : Integer(seed))
@@ -70,7 +78,7 @@ module Syrma
       @captures = 0
       @events = []
       @elapsed = 0.0
-      @frame_remainder = 0.0
+      @ticks = 0
       @cursor_visible = chrome.fetch(:cursor, false)
       @keycaps_visible = chrome.fetch(:keycaps, false)
       @cursor_style = :arrow
@@ -83,7 +91,7 @@ module Syrma
       @highlight_until = 0.0
       @zoom = nil
       @zoom_until = 0.0
-      @last_output = ""
+      @output_bytes = 0
       @events << event(0.0, :resize, "#{terminal_dimensions[0]}x#{terminal_dimensions[1]}") if @cast_only
     end
 
@@ -91,21 +99,13 @@ module Syrma
       seconds = Float(seconds)
       raise ArgumentError, "time cannot be negative" if seconds.negative?
 
-      interval = 1.0 / @fps
-      remaining = seconds
-      while remaining.positive? && @frame_remainder + remaining >= interval
-        step = interval - @frame_remainder
-        session.advance(step)
-        @elapsed += step
-        remaining -= step
-        @frame_remainder = 0.0
+      finish = @elapsed + seconds
+      while (tick = (@ticks + 1) / @fps) <= finish + TICK_TOLERANCE
+        advance_to(tick)
+        @ticks += 1
         capture
       end
-      if remaining.positive?
-        session.advance(remaining)
-        @elapsed += remaining
-        @frame_remainder += remaining
-      end
+      advance_to(finish)
       self
     end
 
@@ -206,7 +206,11 @@ module Syrma
       raise ArgumentError, "zoom scale must be positive" unless factor.positive?
       node = _target.respond_to?(:resolve) ? _target.resolve : _target
       bounds = node.respond_to?(:bounds) ? node.bounds : node
-      @zoom = [bounds.x + bounds.width / 2.0, bounds.y + bounds.height / 2.0, factor]
+      center = [bounds.x + bounds.width / 2.0, bounds.y + bounds.height / 2.0]
+      if factor > 1
+        center = center.zip(raw_dimensions).map { |value, size| value.clamp(size / factor / 2, size - size / factor / 2) }
+      end
+      @zoom = [*center, factor]
       @zoom_until = @elapsed + Float(duration)
       advance(duration)
       self
@@ -247,6 +251,13 @@ module Syrma
 
     private
 
+    def advance_to(time)
+      return unless time > @elapsed
+
+      session.advance(time - @elapsed)
+      @elapsed = time
+    end
+
     def require_wezen
       require "wezen"
     rescue LoadError => error
@@ -278,7 +289,7 @@ module Syrma
         width = target_width; height = target_height
       end
       pixels = compose(pixels, width, height)
-      delay = (1000.0 / @fps).round
+      delay = (@captures * 1000 / @fps).round - ((@captures - 1) * 1000 / @fps).round
       if (last = @frames.last) && last.rgba == pixels
         # Keep one immutable buffer for a static interval; only its duration grows.
         @frames[-1] = Frame.new(last.rgba, last.delay_ms + delay)
@@ -306,7 +317,7 @@ module Syrma
 
     def terminal_dimensions
       size = session.driver.window.content_size
-      [size.width.to_i, size.height.to_i]
+      [size.width.fdiv(TerminalFormat::COL).ceil, size.height.fdiv(TerminalFormat::ROW).ceil]
     end
 
     def point_for(target)
@@ -319,9 +330,9 @@ module Syrma
     def collect_output
       return unless session.tui?
       output = session.output_for.string
-      delta = output.byteslice(@last_output.bytesize..)
+      delta = output.byteslice(@output_bytes..)
       @events << event(@elapsed, :output, delta) if delta && !delta.empty?
-      @last_output = output
+      @output_bytes = output.bytesize
     end
 
     def event(time, kind, data)
@@ -333,26 +344,23 @@ module Syrma
     end
 
     def compose(pixels, width, height)
-      pixels = zoom_pixels(pixels, width, height) if @zoom && @elapsed < @zoom_until
+      zoom = @zoom if @zoom && @elapsed < @zoom_until
+      pixels = zoom_pixels(pixels, width, height, zoom) if zoom
       output = pixels.dup
       if @highlight_bounds && @elapsed < @highlight_until
         x, y, w, h = @highlight_bounds
-        height.times do |row|
-          width.times do |column|
-            next if column.between?(x, x + w - 1) && row.between?(y, y + h - 1)
-            index = (row * width + column) * 4
-            red, green, blue, alpha = output.byteslice(index, 4).bytes
-            output[index, 4] = [(red * 0.35).round, (green * 0.35).round, (blue * 0.35).round, alpha].pack("C4")
-          end
-        end
-        rect(output, width, height, x, y, w, h, [255, 192, 0, 255])
+        left, top = place(x, y, width, height, zoom)
+        right, bottom = place(x + w, y + h, width, height, zoom)
+        draw_highlight(output, width, height, left, top, right, bottom)
       end
-      rect(output, width, height, @cursor[0], @cursor[1], 2, 2, [255, 255, 255, 255, 255]) if @cursor_visible
+      draw_cursor(output, width, height, *place(*@cursor, width, height, zoom)) if @cursor_visible
+      caption = @caption_text && @elapsed < @caption_until
       if @keycaps_visible && @keycap && @elapsed < @keycap_until
-        rect(output, width, height, 12, height - 42, [@keycap.to_s.length * 8 + 20, 28].max, 28, [30, 30, 30, 220])
-        draw_text(output, width, height, @keycap.to_s, 20, height - 35, [255, 255, 255, 255], scale: 2)
+        y = height - (caption && @caption_position != :top ? 90 : 42)
+        rect(output, width, height, 12, y, [@keycap.to_s.length * 8 + 20, 28].max, 28, [30, 30, 30, 220])
+        draw_text(output, width, height, @keycap.to_s, 20, y + 7, [255, 255, 255, 255], scale: 2)
       end
-      if @caption_text && @elapsed < @caption_until
+      if caption
         y = @caption_position == :top ? 0 : height - 48
         rect(output, width, height, 0, y, width, 48, [0, 0, 0, 190])
         draw_text(output, width, height, @caption_text, 12, y + 16, [255, 255, 255, 255], scale: 1)
@@ -360,31 +368,71 @@ module Syrma
       output
     end
 
-    def zoom_pixels(pixels, width, height)
-      center_x, center_y, factor = @zoom
-      output = String.new(capacity: pixels.bytesize, encoding: Encoding::BINARY)
-      height.times do |row|
-        source_y = (center_y + (row - height / 2.0) / factor).round
-        width.times do |column|
-          source_x = (center_x + (column - width / 2.0) / factor).round
-          output << if source_x.between?(0, width - 1) && source_y.between?(0, height - 1)
-            pixels.byteslice((source_y * width + source_x) * 4, 4)
-          else
-            "\0\0\0\0".b
-          end
+    # Window coordinates to output pixels, after scaling and zooming.
+    def place(x, y, width, height, zoom)
+      return [(x * @scale).round, (y * @scale).round] unless zoom
+
+      center_x, center_y, factor = zoom
+      [((x - center_x) * @scale * factor + width / 2.0).round, ((y - center_y) * @scale * factor + height / 2.0).round]
+    end
+
+    def draw_highlight(output, width, height, left, top, right, bottom)
+      dim = [0, 0, 0, 166]
+      inner = [bottom, height].min - [top, 0].max
+      rect(output, width, height, 0, 0, width, top, dim)
+      rect(output, width, height, 0, [top, 0].max, left, inner, dim)
+      rect(output, width, height, right, [top, 0].max, width - right, inner, dim)
+      rect(output, width, height, 0, [bottom, 0].max, width, height - bottom, dim)
+      border = [255, 192, 0, 255]
+      [[left, top, right - left, 2], [left, bottom - 2, right - left, 2], [left, top, 2, bottom - top], [right - 2, top, 2, bottom - top]]
+        .each { |bounds| rect(output, width, height, *bounds, border) }
+    end
+
+    def draw_cursor(output, width, height, x, y)
+      size = [@scale.round, 1].max
+      CURSOR.each_with_index do |row, dy|
+        row.each_char.with_index do |pixel, dx|
+          rect(output, width, height, x + dx * size, y + dy * size, size, size, CURSOR_COLORS[pixel]) if CURSOR_COLORS.key?(pixel)
         end
       end
-      output
+    end
+
+    def zoom_pixels(pixels, width, height, zoom)
+      center_x, center_y, factor = zoom
+      columns = width.times.map { |column| (center_x * @scale + (column - width / 2.0) / factor).round }
+      columns.map! { |column| column.between?(0, width - 1) ? column : width }
+      height.times.map do |row|
+        source = (center_y * @scale + (row - height / 2.0) / factor).round
+        next "\0".b * (width * 4) unless source.between?(0, height - 1)
+
+        (pixels.unpack("N#{width}", offset: source * width * 4) << 0).values_at(*columns).pack("N*")
+      end.join
     end
 
     def rect(pixels, width, height, x, y, rect_width, rect_height, color)
       x = x.to_i; y = y.to_i; rect_width = rect_width.to_i; rect_height = rect_height.to_i
       y0 = [y, 0].max; y1 = [y + rect_height, height].min; x0 = [x, 0].max; x1 = [x + rect_width, width].min
-      (y0...y1).each { |row| (x0...x1).each { |column| pixels[(row * width + column) * 4, 4] = color.pack("C4") } }
+      return unless x1 > x0
+
+      alpha = color[3]
+      blended = Hash.new do |cache, pixel|
+        cache[pixel] = [pixel].pack("N").bytes.zip([*color.first(3), 255]).map { |below, above| (above * alpha + below * (255 - alpha)).fdiv(255).round }.pack("C4").unpack1("N")
+      end
+      (y0...y1).each do |row|
+        blended.clear if blended.size > Comparator::MAX_CACHED_COLORS
+        offset = (row * width + x0) * 4
+        pixels[offset, (x1 - x0) * 4] = if alpha == 255
+          color.pack("C4") * (x1 - x0)
+        else
+          pixels.unpack("N#{x1 - x0}", offset: offset).map { |pixel| blended[pixel] }.pack("N*")
+        end
+      end
     end
 
     def draw_text(pixels, width, height, text, x, y, color, scale: 1)
       text.to_s.upcase.each_char do |character|
+        next x += 6 * scale if character == " "
+
         glyph = FONT[character] || Array.new(7, "10001")
         glyph.each_with_index do |row, row_index|
           row.each_char.with_index do |value, column|

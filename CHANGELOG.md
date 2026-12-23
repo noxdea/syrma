@@ -6,6 +6,9 @@
 - Add `Locator#drag_to` and `Locator#scroll`, and accept options in `Locator#right_click`.
 - Let RSpec `have_element` take `count:` and `have_tooltip` take a pattern, make negated matchers wait for the condition to end, and show a diff when a text snapshot differs.
 - Generate drags, double clicks, buttons, modifiers, IME commits, and `nth` for repeated targets from recordings, and open a session in the generated test. Incomplete recorded events raise `ArgumentError`.
+- Report cast dimensions in terminal cells and keep every output change after the first frame.
+- Keep recorded frame delays in step with the virtual clock at frame rates that do not divide 1000 ms.
+- Blend recording captions and key caps, outline highlights instead of covering the target, scale them with the recording, and keep zooms inside the window.
 - Return an independent buffer from `screenshot`, so an earlier capture no longer changes with the next frame.
 - Compare screenshots faster, render an unchanged frame once, and skip decoding when the PNG is identical.
 - Find a nested element once when several outer matches contain it.
