@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 - 2026-12-24
 
 - Add a `focused:` criterion, `Locator#focused?`, and the `assert_focused` and `be_focused` checks.
 - Find and act on Zaniah components by meaning with the `role:`, `label:`, `value:`, and `states:` criteria, and read `Locator#value` and `Locator#states`.
