@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Draw recording captions and keycaps with the fonts of the recorded window, so lowercase, punctuation, Japanese, and emoji show. They were capitals or boxes.
+- Fit the box of a keycap to its text, which ran over the edge.
+
 ## 0.4.1 - 2026-12-24
 
 - Add a `focused:` criterion, `Locator#focused?`, and the `assert_focused` and `be_focused` checks.

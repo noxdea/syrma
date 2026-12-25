@@ -70,6 +70,8 @@ end
 result.write_apng("docs/media/overview.apng")
 ```
 
+Captions and keycaps use the fonts of the recorded window. A session with
+`text: :none` draws them with a small built-in set of capitals instead.
 Recordings require a virtual clock and headless session for repeatable pixels.
 Use `session.record_cast` with a TUI session for asciinema v2 output.
 

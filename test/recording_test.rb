@@ -115,6 +115,20 @@ class RecordingTest < Minitest::Test
     tall&.close
   end
 
+  def test_captions_and_keycaps_use_the_fonts_of_the_window
+    session = Syrma::Session.new(width: 160, height: 120, text: :deterministic) { |window| CounterApp.mount(window) }
+    rows = lambda do |caption|
+      session.record(fps: 10) { |recording| recording.caption(caption, duration: 5).frame }.frames.last.rgba.byteslice(72 * 160 * 4..)
+    end
+    refute_equal rows.call("Ab, c!"), rows.call("AB, C!")
+    refute_equal rows.call("a,b"), rows.call("a!b")
+    assert_equal rows.call("a\nb"), rows.call("a b")
+    assert_equal rows.call(""), rows.call(" ")
+    assert_equal [255], rows.call("long " * 40).unpack("x3C" * (160 * 48)).uniq
+  ensure
+    session&.close
+  end
+
   def test_highlight_follows_the_recording_scale
     result = @session.record(fps: 10, scale: 2) do |recording|
       recording.highlight(Zaniah::Bounds.new(20, 10, 20, 20), padding: 0, duration: 5)
