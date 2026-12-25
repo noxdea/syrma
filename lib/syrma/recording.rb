@@ -357,13 +357,19 @@ module Syrma
       caption = @caption_text && @elapsed < @caption_until
       if @keycaps_visible && @keycap && @elapsed < @keycap_until
         y = height - (caption && @caption_position != :top ? 90 : 42)
-        rect(output, width, height, 12, y, [@keycap.to_s.length * 8 + 20, 28].max, 28, [30, 30, 30, 220])
-        draw_text(output, width, height, @keycap.to_s, 20, y + 7, [255, 255, 255, 255], scale: 2)
+        drawn = label(@keycap)
+        text_width = drawn ? drawn.first : @keycap.to_s.length * 12 - 2
+        rect(output, width, height, 12, y, [text_width + 16, 28].max, 28, [30, 30, 30, 220])
+        if drawn then draw_label(output, width, height, drawn, 20, y + (28 - drawn[1]) / 2)
+        else draw_text(output, width, height, @keycap.to_s, 20, y + 7, [255, 255, 255, 255], scale: 2)
+        end
       end
       if caption
         y = @caption_position == :top ? 0 : height - 48
         rect(output, width, height, 0, y, width, 48, [0, 0, 0, 190])
-        draw_text(output, width, height, @caption_text, 12, y + 16, [255, 255, 255, 255], scale: 1)
+        if (drawn = label(@caption_text)) then draw_label(output, width, height, drawn, 12, y + (48 - drawn[1]) / 2)
+        else draw_text(output, width, height, @caption_text, 12, y + 16, [255, 255, 255, 255], scale: 1)
+        end
       end
       output
     end
@@ -426,6 +432,48 @@ module Syrma
         else
           pixels.unpack("N#{x1 - x0}", offset: offset).map { |pixel| blended[pixel] }.pack("N*")
         end
+      end
+    end
+
+    # White text on black drawn with the fonts of the recorded window: its width, height, and pixels.
+    # Returns nil when the window has no fonts, which leaves the built-in capitals.
+    def label(text, size: 16)
+      text_system = session.driver.window.text_system
+      return if text.to_s.empty? || !text_system.respond_to?(:paint_line)
+
+      (@labels ||= {})[text.to_s] ||= begin
+        line = text_system.layout_line(text.to_s.tr("\r\n", " "), size: size)
+        width, height = [line.width.ceil, 1].max, (size * 1.5).ceil
+        window = Zaniah::Platform.open_window(backend: :headless, width: width, height: height)
+        text_system.paint_line(window.scene, line, x: 0, y: (height - size) / 2 + size * 0.85, color: "#fff")
+        [width, height, window.device.render(window.scene, clear: "#000").dup]
+      ensure
+        window&.close
+      end
+    end
+
+    def draw_label(pixels, width, height, label, x, y)
+      label_width, label_height, source = label
+      columns = [label_width, width - x].min
+      return unless columns.positive?
+
+      label_height.times do |row|
+        next unless (y + row).between?(0, height - 1)
+
+        offset = ((y + row) * width + x) * 4
+        below = pixels.unpack("N#{columns}", offset: offset)
+        text = source.unpack("N#{columns}", offset: row * label_width * 4)
+        pixels[offset, columns * 4] = below.zip(text).map { |under, over| lighten(under, over) }.pack("N*")
+      end
+    end
+
+    def lighten(under, over)
+      red, green, blue = over >> 24, over >> 16 & 255, over >> 8 & 255
+      cover = 255 - [red, green, blue].max
+      return under if cover == 255
+
+      [[red, 24], [green, 16], [blue, 8]].reduce(255) do |pixel, (channel, shift)|
+        pixel | [channel + (under >> shift & 255) * cover / 255, 255].min << shift
       end
     end
 
