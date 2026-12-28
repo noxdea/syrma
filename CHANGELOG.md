@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.2 - 2026-12-28
 
 - Draw recording captions and keycaps with the fonts of the recorded window, so lowercase, punctuation, Japanese, and emoji show. They were capitals or boxes.
 - Fit the box of a keycap to its text, which ran over the edge.
