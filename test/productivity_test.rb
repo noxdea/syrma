@@ -129,6 +129,47 @@ class ScriptLauncherTest < Minitest::Test
   end
 end
 
+class ScriptOutcomeTest < Minitest::Test
+  def launch(source, **options)
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "script.rb")
+      File.write(path, source, encoding: "UTF-8")
+      Syrma::Session.launch_script(path, text: :none, **options)
+    end
+  end
+
+  WINDOW = 'window = Zaniah::Platform.open_window(width: 90, height: 40); window.draw { Zaniah::Text.new(ARGV.join("+")) }; window.run'
+
+  def test_arguments_and_the_exit_status_are_those_of_the_script
+    before = ARGV.dup
+    session = launch("#{WINDOW}\nexit ARGV.length", argv: %w[a b])
+    assert_equal ["a+b"], session.texts
+    assert_nil session.exit_status
+    session.close
+    assert_equal 2, session.exit_status
+    assert_equal before, ARGV
+    session.close
+  ensure
+    session&.close
+  end
+
+  def test_applications_run_until_the_session_ends
+    session = launch('app = Zaniah::App.new; app.open_window(width: 90, height: 40) { Zaniah::Text.new("app") }; app.run; $syrma_app_ended = true')
+    assert_equal ["app"], session.texts
+    refute $syrma_app_ended
+    session.close
+    assert $syrma_app_ended
+  ensure
+    session&.close
+    $syrma_app_ended = nil
+  end
+
+  def test_a_script_without_a_window_is_an_error
+    assert_match(/did not open a window: .*script\.rb/, assert_raises(Syrma::Error) { launch("nil") }.message)
+    assert_raises(Syrma::Error) { launch("exit 3") }
+  end
+end
+
 class CliTest < Minitest::Test
   def test_doctor_and_help
     out = StringIO.new

@@ -82,6 +82,29 @@ class ScreenshotTest < Minitest::Test
     assert_raises(ArgumentError) { assert_screenshot "counter", threshold: -1 }
   end
 
+  def test_text_snapshots_need_an_existing_file_on_ci
+    ENV["CI"] = "true"
+    assert_match(/Snapshot not found: .*tree\.tree\.txt/, assert_raises(Minitest::Assertion) { assert_tree_snapshot "tree" }.message)
+    ENV["SYRMA_UPDATE_SNAPSHOTS"] = "1"
+    _, warning = capture_io { assert_tree_snapshot "tree", root: ui.test_id("inc"), attributes: [:test_id] }
+    assert_match(/created snapshot: .*tree\.tree\.txt/, warning)
+    assert_equal "div @inc\n  text\n", File.read(golden("tree", "tree.txt"))
+    _, warning = capture_io { assert_tree_snapshot "tree", root: ui.test_id("inc").resolve, attributes: [:test_id] }
+    assert_match(/updated snapshot/, warning)
+    ENV.delete("SYRMA_UPDATE_SNAPSHOTS")
+    _, warning = capture_io { assert_tree_snapshot "tree", root: ui.test_id("inc"), attributes: [:test_id] }
+    assert_empty warning
+    assert_includes golden("tree", "tree.txt"), File.join("snapshot_test", "ScreenshotTest")
+  end
+
+  def test_images_without_text_are_announced
+    session = zaniah_session(width: 20, height: 20, text: :none) { |window| window.draw { Zaniah::Div.new } }
+    _, warning = capture_io { assert_screenshot "plain", session: session }
+    assert_match(/text: :none does not render text/, warning)
+    _, warning = capture_io { assert_screenshot "counter", session: @zaniah_sessions.first }
+    refute_match(/does not render/, warning)
+  end
+
   def test_missing_golden_fails_on_ci_and_names_are_safe
     ENV["CI"] = "true"
     error = assert_raises(Minitest::Assertion) { assert_screenshot "missing" }
@@ -149,6 +172,49 @@ class DiagnosticsTest < Minitest::Test
     assert_equal 2, long.uniq.length
     assert long.all? { |name| name.bytesize <= 150 && name.valid_encoding? }
     assert_equal "test_a_b", File.basename(Syrma::Diagnostics.dir_for("X", "test a/b"))
+  end
+
+  def test_artifacts_describe_what_was_on_screen
+    Dir.mktmpdir("syrma-diagnostics") do |dir|
+      read = ->(name) { File.read(File.join(dir, name), encoding: "UTF-8") }
+      session = Syrma::Session.new(width: 120, height: 80, text: :none) { |window| CounterApp.mount(window) }
+      session.test_id("inc").hover
+      assert_equal dir, Syrma::Diagnostics.write(session, dir, message: "What went wrong")
+      assert_equal %w[events.log hits.txt screenshot.png summary.md text_runs.txt tree.txt], Dir.children(dir).sort
+      assert_equal [120, 80, session.screenshot], Zaniah::PNG.decode(File.binread(File.join(dir, "screenshot.png")))
+      assert_equal Syrma::TreeFormat.dump(session.tree.root), read.("tree.txt")
+      inc = session.test_id("inc").resolve
+      box = "[#{inc.bounds.x},#{inc.bounds.y} #{inc.bounds.width}x#{inc.bounds.height}]"
+      assert_includes read.("hits.txt").lines(chomp: true).map { |line| line.sub(/\A\d+: /, "") }, "#{box} #{inc.inspect}"
+      assert_equal (0...read.("hits.txt").lines.length).map(&:to_s), read.("hits.txt").lines.map { |line| line[/\A\d+/] }
+      assert_match(/^[\d.]+,[\d.]+ \S+ "Count: 0"$/, read.("text_runs.txt"))
+      assert_match(/\Aframe=\d+ window=.* .*MouseMove/, read.("events.log"))
+      summary = read.("summary.md")
+      assert_includes summary, "# #{File.basename(dir)}\n\nWhat went wrong\n"
+      assert_includes summary, "- window 120x80, frame #{session.tree.frame}\n"
+      assert_includes summary, "- [screenshot.png](screenshot.png) / [tree.txt](tree.txt) / [hits.txt](hits.txt) / [text_runs.txt](text_runs.txt) / [events.log](events.log)\n"
+
+      terminal = Syrma::Session.new(backend: :tui, width: 160, height: 40) { |window| window.draw { Zaniah::Text.new("In a terminal") } }
+      Syrma::Diagnostics.write(terminal, dir)
+      assert_includes read.("terminal.txt"), "In a terminal"
+      assert_includes read.("summary.md"), "[terminal.txt]"
+
+      _, warning = capture_io { assert_nil Syrma::Diagnostics.write(Object.new, dir) }
+      assert_match(/syrma: failed to write diagnostics: NoMethodError/, warning)
+    ensure
+      session&.close
+      terminal&.close
+    end
+  end
+
+  def test_the_directory_comes_from_the_environment_or_the_configuration
+    old = ENV.delete("SYRMA_ARTIFACTS")
+    assert_equal File.join(Syrma.configuration.artifacts_dir, "A__B", "c"), Syrma::Diagnostics.dir_for("A::B", "c")
+    ENV["SYRMA_ARTIFACTS"] = "elsewhere"
+    assert_equal File.join("elsewhere", "A", "c"), Syrma::Diagnostics.dir_for("A", "c")
+    [150, 151].each { |length| assert_equal length == 150, Syrma::Diagnostics.sanitize("a" * length) == "a" * length }
+  ensure
+    old ? ENV["SYRMA_ARTIFACTS"] = old : ENV.delete("SYRMA_ARTIFACTS")
   end
 
   def test_failed_test_writes_artifacts
